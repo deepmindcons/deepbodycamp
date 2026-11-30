@@ -96,6 +96,10 @@ function api(params) {
   return fetch(u, { redirect: 'follow' }).then(function (r) { return r.json(); });
 }
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+var ref = (q.get('ref') || '').trim();
+if (tid && !q.get('done') && /_c\d{5,30}$/.test(ref)) {
+  api({ api: 'cid', tid: tid, p: ref }).then(function () {}, function () {});
+}
 
 document.querySelectorAll('.botLink').forEach(function (a) { if (botUrl) a.href = botUrl; else a.hidden = true; });
 
