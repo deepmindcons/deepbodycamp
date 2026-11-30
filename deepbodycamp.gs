@@ -204,6 +204,7 @@ function doGet(e) {
 }
 
 function api(p) {
+  if (p.api === 'cid') return saveCid(p);
   const offerId = String(p.offer || DEFAULT_OFFER_ID).trim();
   if (p.api !== 'check' && !tariffByOffer(offerId)) {
     return { ok: false, error: 'offer', message: 'Неизвестный тариф. Вернитесь в бот и нажмите кнопку тарифа ещё раз.' };
