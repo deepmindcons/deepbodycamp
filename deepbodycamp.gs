@@ -75,6 +75,13 @@ const PAY_HEADER = ['Создан', 'Telegram ID', 'Почта', 'Оффер', '
                     'Telegram ID (число)', 'Команда в боте', 'Способ оплаты'];
 const P_TID = 11, P_SENT = 12, P_METHOD = 13;   // номера колонок листа «Счета»
 
+// Способы оплаты, кроме обычной карты (поля запроса POST /api/v3/invoice — по документации Lava).
+// Их нужно включить в Lava → «Платёжные настройки» профиля.
+const PAY_METHODS = {
+  PAYPAL: { title: 'PayPal', currencies: ['EUR', 'USD'], request: { paymentProvider: 'PAYPAL' } },
+  SBP: { title: 'СБП', currencies: ['RUB'], request: { paymentProvider: 'PAY2ME', paymentMethod: 'SBP' } },
+};
+
 // Как часто перепроверять неоплаченные счета (вебхук сообщает об оплатах сразу, проверки — страховка)
 const FRESH_AGE = 60 * 60 * 1000;            // счета младше часа — при каждой проверке (раз в 5 минут)
 const OLD_CHECK_EVERY = 3 * 60 * 60 * 1000;  // более старые — раз в 3 часа
@@ -219,10 +226,11 @@ function api(p) {
     const uid = String(p.uid || '').trim();
     // Числовой Telegram ID из бота — по нему скрипт после оплаты запускает команду выдачи доступа
     const tid = /^\d{3,15}$/.test(String(p.tid || '').trim()) ? String(p.tid).trim() : '';
-    // PayPal: Lava принимает его только в долларах или евро (провайдер PAYPAL в запросе на счёт)
-    const method = String(p.method || '').trim().toUpperCase() === 'PAYPAL' ? 'PAYPAL' : '';
+    // Отдельные способы оплаты (см. PAY_METHODS): PayPal — в долларах или евро, СБП — в рублях
+    const m = String(p.method || '').trim().toUpperCase();
+    const method = PAY_METHODS[m] ? m : '';
     let currency = String(p.cur || 'RUB').trim().toUpperCase();
-    if (method === 'PAYPAL' && currency !== 'USD' && currency !== 'EUR') currency = 'EUR';
+    if (method && PAY_METHODS[method].currencies.indexOf(currency) < 0) currency = PAY_METHODS[method].currencies[0];
     const promo = String(p.promo || '').trim().toUpperCase();
     if (!validEmail) return { ok: false, error: 'email', message: 'Не удалось определить вашу почту. Вернитесь в бот и введите почту ещё раз.' };
     if (promo && !/^[A-Z0-9_-]{3,36}$/.test(promo)) {
@@ -242,7 +250,7 @@ function api(p) {
       const msg = String(err.message || err);
       writeLog(null, 'PAY', { status: 'error', tariff: tariffName, method: method || 'card', email: email, uid: uid, promo: promo, error: msg });
       if (method && !promo && / 400: /.test(msg)) {
-        return { ok: false, error: 'method', message: 'Оплата через PayPal сейчас недоступна. Выберите другой способ оплаты.' };
+        return { ok: false, error: 'method', message: 'Оплата через ' + PAY_METHODS[method].title + ' сейчас недоступна. Выберите другой способ оплаты.' };
       }
       if (promo && / 400: /.test(msg)) {
         return { ok: false, error: 'promo', message: 'Промокод не подошёл. Проверьте его или оплатите без промокода.' };
@@ -372,7 +380,7 @@ function getOrCreateInvoice(email, uid, offerId, currency, promo, tid, method) {
       currency: currency,
       buyerLanguage: 'RU',
       clientUtm: { utm_source: 'puzzlebot', utm_content: uid },
-    }, promo ? { promoCode: promo } : {}, method ? { paymentProvider: method } : {},
+    }, promo ? { promoCode: promo } : {}, method ? PAY_METHODS[method].request : {},
        returnUrls(email, uid, offerId, tid))),
     muteHttpExceptions: true,
   };
