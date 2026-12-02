@@ -22,7 +22,7 @@ const METRIKA_GOAL = 'purchase';
 const CID_SHEET = 'Метрика';
 const CID_HEADER = ['Дата', 'Telegram ID', 'ClientID', 'Параметр старта'];
 const SENT_SHEET = 'Метрика: отправлено';
-const SENT_HEADER = ['Отправлено', 'ID оплаты', 'Telegram ID', 'ClientID', 'Сумма', 'Валюта', 'Ответ Метрики'];
+const SENT_HEADER = ['Отправлено', 'ID оплаты', 'Telegram ID', 'ClientID', 'Сумма', 'Валюта', 'Ответ Метрики', 'Почта', 'Telegram'];
 
 /** Вызов из api(): сохраняет ClientID, пришедший в параметре старта бота. */
 function saveCid(p) {
@@ -88,7 +88,8 @@ function uploadPurchases() {
     if (!cid) return;
     const date = r[0] instanceof Date ? r[0] : new Date(r[0]);
     batch.push({ payId: payId, tid: tid, cid: cid, ts: Math.floor(date.getTime() / 1000),
-                 amount: Number(r[2]) || 0, currency: String(r[3] || 'RUB').toUpperCase() });
+                 amount: Number(r[2]) || 0, currency: String(r[3] || 'RUB').toUpperCase(),
+                 email: String(r[1] || ''), tg: String(r[L_TG - 1] || '') });
   });
   if (!batch.length) return;
 
@@ -108,7 +109,7 @@ function uploadPurchases() {
   if (code === 200) {
     const now = new Date();
     batch.forEach(function (b) {
-      sent.appendRow([now, b.payId, "'" + b.tid, "'" + b.cid, b.amount, b.currency, note]);
+      sent.appendRow([now, b.payId, "'" + b.tid, "'" + b.cid, b.amount, b.currency, note, b.email, b.tg]);
     });
   }
   writeLog(null, 'METRIKA', { status: code === 200 ? 'uploaded' : 'error', count: batch.length, answer: note });
@@ -129,6 +130,21 @@ function sheetWithHeader(name, header) {
     sheet = ss.insertSheet(name);
     sheet.appendRow(header);
     sheet.setFrozenRows(1);
+  } else if (sheet.getRange(1, header.length).getValue() !== header[header.length - 1]) {
+    // Лист создан прошлой версией — дописываем новые колонки в шапку
+    sheet.getRange(1, 1, 1, header.length).setValues([header]);
   }
   return sheet;
+}
+
+/** Диагностика: статусы загрузок офлайн-конверсий и список целей счётчика → лист «Лог». Ничего не отправляет. */
+function checkMetrika() {
+  const opt = { headers: { Authorization: 'OAuth ' + METRIKA_TOKEN }, muteHttpExceptions: true };
+  const base = 'https://api-metrika.yandex.net/management/v1/counter/' + METRIKA_COUNTER;
+  const up = UrlFetchApp.fetch(base + '/offline_conversions/uploadings', opt);
+  const goals = UrlFetchApp.fetch(base + '/goals', opt);
+  writeLog(null, 'METRIKA_CHECK', {
+    uploadings: up.getResponseCode() + ' ' + up.getContentText().slice(0, 3000),
+    goals: goals.getResponseCode() + ' ' + goals.getContentText().slice(0, 3000),
+  });
 }
