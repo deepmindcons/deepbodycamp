@@ -89,6 +89,9 @@ const INVOICE_TTL = 3 * 24 * 3600 * 1000;    // через 3 дня неопла
 const FETCH_BATCH = 20;                      // сколько счетов спрашивать у Lava одновременно
 const PRICES_REFRESH_EVERY = 30 * 60 * 1000;  // как часто обновлять цены тарифов из Lava
 const LAVA_TRIES = 3;                        // попыток создать счёт, если Lava временно сбоит
+// Сколько выдавать человеку его же неоплаченный счёт повторно. Ссылки Lava вида «…?state=…» живут недолго:
+// через несколько часов Lava показывает «продукт недоступен», поэтому позже создаём новый счёт.
+const REUSE_WINDOW = 30 * 60 * 1000;
 
 
 /** Тариф по ID цены Lava (или null). */
@@ -339,7 +342,7 @@ function getOrCreateInvoice(email, uid, offerId, currency, promo, tid, method) {
       const rows = sheet.getRange(2, 1, last - 1, PAY_HEADER.length).getValues();
       for (let i = rows.length - 1; i >= 0; i--) {
         const r = rows[i];
-        const fresh = (Date.now() - new Date(r[0]).getTime()) < 12 * 3600 * 1000;
+        const fresh = (Date.now() - new Date(r[0]).getTime()) < REUSE_WINDOW;
         if (fresh && r[2] === email && String(r[1]) === uid && r[3] === offerId && r[5] === currency &&
             r[7] === 'ожидает оплаты' && r[8] && String(r[9] || '') === promo &&
             String(r[P_METHOD - 1] || '') === method) {
